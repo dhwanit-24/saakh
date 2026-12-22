@@ -1,0 +1,17 @@
+// Cloudflare settings for the TEST site: static files only, no server code.
+// Deploy by hand with `npm.cmd run deploy:test` (builds with the test bot-check key, then uploads dist/).
+// The live site has its own file, wrangler.jsonc, which Cloudflare's GitHub builds use.
+// Having this file also stops wrangler from rewriting vite.config and package.json on its own.
+{
+  "name": "saakh-test",
+  "compatibility_date": "2026-12-19",
+  "workers_dev": true,
+  "send_metrics": false,
+  // One address only: the per-version addresses would not be on Supabase's sign-in redirect list.
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    // Unknown paths like /person/123 get index.html, so every screen's address works on refresh.
+    "not_found_handling": "single-page-application"
+  }
+}

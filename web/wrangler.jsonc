@@ -1,0 +1,18 @@
+// Cloudflare settings for the LIVE site: static files only, no server code.
+// Cloudflare builds and deploys it on every push to main on GitHub (Workers Builds, see docs/deploy.md):
+// `npm run build:live` (unit tests, type check, build, the live-build check), then `npx wrangler deploy`.
+// The name must match the Worker connected to the GitHub repo. The test site has its own file, wrangler.test.jsonc.
+{
+  "name": "saakh",
+  "compatibility_date": "2026-12-19",
+  // The pilot runs on the workers.dev address (saakh.<account subdomain>.workers.dev); a domain can come later.
+  "workers_dev": true,
+  "send_metrics": false,
+  // One address only: the per-version addresses would not be on Supabase's sign-in redirect list.
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    // Unknown paths like /person/123 get index.html, so every screen's address works on refresh.
+    "not_found_handling": "single-page-application"
+  }
+}

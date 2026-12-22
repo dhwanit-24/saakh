@@ -1,0 +1,20 @@
+# Cloudflare response headers (copied into dist/ by Vite).
+
+# Keep any workers.dev address out of search engines (the test site, and the live site until it has a domain).
+https://:name.:subdomain.workers.dev/*
+  X-Robots-Tag: noindex
+
+# Every page:
+# - only Saakh's own code runs, plus Cloudflare's bot check; data and photos come only from Saakh's two Supabase
+#   projects (test rckibulaecvojgzemwqz, live vdfrxjgcapnyffpydylq), no other Supabase project;
+# - no other site may show Saakh inside a frame (stops click-tricks on Lock and Unlock);
+# - always HTTPS.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://rckibulaecvojgzemwqz.supabase.co https://vdfrxjgcapnyffpydylq.supabase.co; img-src 'self' blob: data: https://rckibulaecvojgzemwqz.supabase.co https://vdfrxjgcapnyffpydylq.supabase.co; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Strict-Transport-Security: max-age=31536000
+
+# Built files have a new name on every build, so phones may keep them for a year.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

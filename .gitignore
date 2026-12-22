@@ -1,0 +1,69 @@
+# Private notes about the old app's security: never commit
+saakh-rebuild-handoff.md
+
+# Backup copy of the earlier builds (kept local, never committed)
+/old tries/
+
+# Secrets and signing keys
+.env
+.env.*
+*.env
+cred.env
+*.jks
+*.keystore
+key.properties
+**/android/key.properties
+supabase/.temp/
+supabase/.branches/
+
+# Flutter / Dart
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+.vscode/
+app/android/local.properties
+app/android/.gradle/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# taste-skill working files (screenshots, reports)
+/.taste-skill/
+
+# Stitch export zips (copies of the exported originals, ~108 MB)
+/design/stitch/zips/
+
+# Claude Code's local permission settings
+/.claude/settings.local.json
+
+# Website (web/)
+node_modules/
+/web/dist/
+/web/e2e/.auth/
+/web/e2e/results/
+/web/e2e/shots/
+/web/playwright-report/
+/web/.wrangler/
+
+# Review screenshots (made by web/e2e/tour-*.e2e.ts)
+/design/review/
+
+# TypeScript build cache
+/web/tsconfig.tsbuildinfo
+
+# Local backups of test data removed from the database (personal data, never committed)
+/backups/
+
+# A saved web page that is not part of Saakh
+/page.html
+
+# Not part of the website: Claude's own files, design work and screenshots, internal notes.
+# They stay on this PC only.
+/.claude/
+/CLAUDE.md
+/design/
+/docs/
