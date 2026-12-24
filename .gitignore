@@ -15,6 +15,7 @@ key.properties
 **/android/key.properties
 supabase/.temp/
 supabase/.branches/
+secrets (agents dont read)/*
 
 # Flutter / Dart
 .dart_tool/
@@ -67,3 +68,9 @@ node_modules/
 /CLAUDE.md
 /design/
 /docs/
+
+# Supabase command-line tool files (for running Supabase on a PC; the live project does not use them)
+/supabase/config.jsonc
+/supabase/README.md
+/supabase/.gitignore
+/supabase/.temp/

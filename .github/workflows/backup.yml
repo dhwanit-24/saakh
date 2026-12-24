@@ -1,0 +1,215 @@
+# Nightly backup of the live Saakh database, and a weekly copy of the photos (the owner's yes, 2026-12-22;
+# review fixes and the health numbers, 2026-12-24). The free Supabase plan keeps no backups, so GitHub makes them,
+# and the owner's server downloads every copy the next morning.
+#
+# Every night at 03:47 India time (22:17 UTC: GitHub's busy start of the hour is avoided):
+#   1. reads the live database with the read-only login saakh_backup (it can change nothing);
+#   2. saves the data (pg_dump: Saakh's tables and the photo list, without the short-lived logs) and the Saakh
+#      accounts' sign-in rows (private.backup_logins()). The database's shape is not saved: supabase/migrations
+#      rebuilds it;
+#   3. locks both with the owner's public key (age); only the owner's private key opens them;
+#   4. keeps them 30 days with the run (Actions > Backup > a run > Artifacts). Sunday mornings (04:17) also the
+#      photos, 13 days, so at most two photo copies count toward GitHub's free 500 MB;
+#   5. keeps a few health numbers, not locked (sizes and counts, no names: private.backup_health()), for the
+#      owner's morning message. Their failure never stops the backup;
+#   6. makes one normal website request, so Supabase sees daily use and doesn't pause the project.
+# File names carry the India date of the run.
+#
+# Settings: repo > Settings > Secrets and variables > Actions
+#   secrets    BACKUP_DB_URL      the session pooler address with the saakh_backup login and its password
+#              BACKUP_S3_KEY_ID   Supabase > Storage > S3 configuration: an access key (only for the photos)
+#              BACKUP_S3_SECRET   its secret
+#   variables  BACKUP_AGE_PUBLIC_KEY      the owner's public key (age1...)
+#              SUPABASE_PUBLISHABLE_KEY   the live publishable key (it is public; used for the website request)
+#
+# Restore (only if live data is lost): unlock with `age -d -i <private key file> -o saakh-db.tar <file>.tar.age`,
+# `tar -xf saakh-db.tar`; a new project gets the migrations, the sign-in rows, then the data, as Supabase's guide
+# (psql with SET session_replication_role = replica). The owner's step-by-step copy is in docs/backup-restore.md.
+name: Backup
+
+on:
+  schedule:
+    - cron: '17 22 * * 0-5'   # Sunday to Friday 22:17 UTC = Monday to Saturday 03:47 India time
+    - cron: '47 22 * * 6'     # Saturday 22:47 UTC = Sunday 04:17 India time: the database and the photos
+  workflow_dispatch:
+    inputs:
+      photos:
+        description: Copy the photos too
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+env:
+  PROJECT_REF: vdfrxjgcapnyffpydylq
+  PG: /usr/lib/postgresql/17/bin   # must be the live database's major version or newer (pg_dump refuses newer servers)
+  PGSSLMODE: require
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check the settings
+        env:
+          DB_URL: ${{ secrets.BACKUP_DB_URL }}
+          AGE_KEY: ${{ vars.BACKUP_AGE_PUBLIC_KEY }}
+          PUB_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          S3_ID: ${{ secrets.BACKUP_S3_KEY_ID }}
+          S3_SECRET: ${{ secrets.BACKUP_S3_SECRET }}
+          PHOTOS: ${{ github.event.schedule == '47 22 * * 6' || inputs.photos == true }}
+        run: |
+          missing=""
+          [ -n "$DB_URL" ] || missing="$missing BACKUP_DB_URL"
+          [ -n "$AGE_KEY" ] || missing="$missing BACKUP_AGE_PUBLIC_KEY"
+          [ -n "$PUB_KEY" ] || missing="$missing SUPABASE_PUBLISHABLE_KEY"
+          if [ "$PHOTOS" = "true" ]; then
+            [ -n "$S3_ID" ] || missing="$missing BACKUP_S3_KEY_ID"
+            [ -n "$S3_SECRET" ] || missing="$missing BACKUP_S3_SECRET"
+          fi
+          if [ -n "$missing" ]; then echo "::error::Missing settings:$missing"; exit 1; fi
+          echo "DAY=$(TZ=Asia/Kolkata date +%Y-%m-%d)" >> "$GITHUB_ENV"
+          echo "PHOTOS=$PHOTOS" >> "$GITHUB_ENV"
+
+      - name: Install Go (to build the locking tool)
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Install the Postgres 17 tools and the locking tool (age 1.4.0)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          "$PG/pg_dump" --version
+          # The owner's key is post-quantum (age1pq1...), which needs age 1.3 or newer; Ubuntu 24.04 ships 1.1.1.
+          # Built from source at a fixed version; Go checks the download against its public checksum record.
+          go install filippo.io/age/cmd/age@v1.4.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          "$(go env GOPATH)/bin/age" --version
+
+      - name: Save the database
+        env:
+          DB_URL: ${{ secrets.BACKUP_DB_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p work locked health
+          # Saakh's tables and the photo list; data only (the migrations rebuild the shape, and the photo bucket
+          # itself). Short-lived logs (searches, record views, sign-in tries) are left out: a restore doesn't need
+          # them, and the backup then holds less about customers.
+          "$PG/pg_dump" "$DB_URL" --data-only --format=plain --no-owner --no-privileges \
+            --table='public.*' --table=storage.objects \
+            --exclude-table-data=public.search_log --exclude-table-data=public.person_views \
+            --exclude-table-data=public.shown_people --exclude-table-data=public.join_attempts \
+            --exclude-table-data=public.staff_pin_attempts \
+            | gzip -9 > work/saakh-data.sql.gz
+          # The Saakh accounts' sign-in rows (counted first, so an account made meanwhile can't cause a false alarm)
+          accounts=$("$PG/psql" "$DB_URL" -At -v ON_ERROR_STOP=1 -c "select count(*) from public.app_users")
+          "$PG/psql" "$DB_URL" -v ON_ERROR_STOP=1 -q \
+            -c "\copy (select * from private.backup_logins()) to 'work/saakh-logins.csv' with (format csv, header)"
+          tables=$(zcat work/saakh-data.sql.gz | grep -c '^COPY ' || true)
+          logins=$(tail -n +2 work/saakh-logins.csv | cut -d, -f1 | sort -u | wc -l)   # accounts, not rows: one per sign-in method
+          echo "TABLES=$tables" >> "$GITHUB_ENV"
+          echo "LOGINS=$logins" >> "$GITHUB_ENV"
+          echo "Saved $tables tables and the sign-in rows of $logins of $accounts Saakh accounts" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$tables" -lt 10 ]; then echo "::error::Only $tables tables were saved"; exit 1; fi
+          if [ "$accounts" -lt 1 ] || [ "$logins" -lt "$accounts" ]; then
+            echo "::error::Only $logins of $accounts Saakh accounts' sign-in rows were saved"; exit 1
+          fi
+
+      - name: Lock the database copy
+        env:
+          AGE_KEY: ${{ vars.BACKUP_AGE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          tar -cf work/saakh-db.tar -C work saakh-data.sql.gz saakh-logins.csv
+          age -r "$AGE_KEY" -o "locked/saakh-db-$DAY.tar.age" work/saakh-db.tar
+          rm -rf work
+          ls -l locked
+
+      - name: Keep the database copy (30 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: saakh-db-${{ env.DAY }}
+          path: locked/saakh-db-*.tar.age
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error
+
+      # The health numbers come after the copy is kept, and their failure never stops the backup:
+      # the owner's server reports a missing health file on its own.
+      - name: Note the health numbers (sizes and counts, no names)
+        continue-on-error: true
+        env:
+          DB_URL: ${{ secrets.BACKUP_DB_URL }}
+        run: |
+          set -euo pipefail
+          "$PG/psql" "$DB_URL" -At -v ON_ERROR_STOP=1 -c "select private.backup_health()" \
+            | jq --argjson t "$TABLES" --argjson l "$LOGINS" '. + {tables_saved: $t, accounts_saved: $l}' > health/saakh-health.json
+          jq -r '"\(.lathis) lathis, \(.people) people, \(.active_locks) active locks; database \(.database_bytes / 1048576 | floor) MB, photos \(.photo_bytes / 1048576 | floor) MB"' \
+            health/saakh-health.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the health numbers (30 days; not locked)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: saakh-health-${{ env.DAY }}
+          path: health/saakh-health.json
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Copy and lock the photos
+        if: env.PHOTOS == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET }}
+          AWS_DEFAULT_REGION: ap-south-1
+          AGE_KEY: ${{ vars.BACKUP_AGE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p photos locked-photos   # an empty bucket makes no folder
+          aws configure set default.s3.addressing_style path
+          aws s3 sync s3://person-photos photos --only-show-errors \
+            --endpoint-url "https://$PROJECT_REF.storage.supabase.co/storage/v1/s3"
+          files=$(find photos -type f | wc -l)
+          size=$(du -sm photos | cut -f1)
+          tar -cf photos.tar photos
+          age -r "$AGE_KEY" -o "locked-photos/saakh-photos-$DAY.tar.age" photos.tar
+          rm -rf photos photos.tar
+          echo "Saved $files photos (${size} MB)" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Two photo copies sit in GitHub's free 500 MB with 30 database copies: say so well before it fills up
+          if [ "$size" -gt 100 ]; then echo "PHOTOS_BIG=$size" >> "$GITHUB_ENV"; fi
+
+      - name: Keep the photos (13 days)
+        if: env.PHOTOS == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: saakh-photos-${{ env.DAY }}
+          path: locked-photos/saakh-photos-*.tar.age
+          retention-days: 13
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: One normal website request (keeps Supabase from pausing the project)
+        if: always()   # even when the backup failed
+        env:
+          PUB_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          curl -fsS -o /dev/null -X POST "https://$PROJECT_REF.supabase.co/rest/v1/rpc/get_public_settings" \
+            -H "apikey: $PUB_KEY" -H "Content-Type: application/json" -d '{}' \
+            && echo "Website request: answered" || echo "::warning::The website request got no answer"
+
+      - name: Warn when the photos get big
+        if: env.PHOTOS_BIG != ''
+        run: |
+          echo "::error::The photos are ${PHOTOS_BIG} MB. GitHub's free plan keeps at most 500 MB of kept files for the whole account (every private repo together): time to keep the photo copies somewhere else."
+          exit 1

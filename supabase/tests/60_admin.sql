@@ -81,8 +81,8 @@ begin
   perform public.admin_erase_person(p2, 'request from the person');
   return next is((select count(*)::int from public.people where id = p2), 0, 'erase: the person is gone');
   return next is((select count(*)::int from public.locks where person_id = p2), 0, 'erase: with their locks');
-  return next is((select target || '|' || reason from public.admin_log where action = 'person_erased'), null,
-    'erase: the log keeps no personal details (no target)');
+  return next is((select target from public.admin_log where action = 'person_erased'), p2::text,
+    'erase: the log keeps only the erased record''s code, so a restore can repeat the erase');
 
   -- Removing a lathi
   perform public.admin_set_firm_status(tests.firm('b'), 'removed', 'left the community');

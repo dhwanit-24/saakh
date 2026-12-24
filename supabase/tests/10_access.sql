@@ -96,4 +96,24 @@ begin
     '23514', null::text, 'and last 4 digits without the scrambled check');
   return next throws_ok($$insert into public.people (phone, name) values ('1234', 'Direct')$$,
     '23514', null::text, 'and a malformed phone');
+
+  -- The nightly backup's login (it gets LOGIN and a password by hand on the live project only)
+  return next ok(not (select rolcanlogin from pg_roles where rolname = 'saakh_backup'), 'backup login: made unable to sign in (live sets it by hand)');
+  return next is((select string_agg(c.relname, ', ') from pg_class c
+                  where c.relnamespace in ('public'::regnamespace, 'storage'::regnamespace) and c.relkind = 'r'
+                    and has_table_privilege('saakh_backup', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')), null,
+    'backup login: can change no table');
+  return next ok((select bool_and(has_table_privilege('saakh_backup', c.oid, 'SELECT')) from pg_class c
+                  where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'), 'backup login: can read every Saakh table');
+  return next is((select array_agg(p.proname::text order by p.proname) from pg_proc p
+                  where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+                    and has_function_privilege('saakh_backup', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute')),
+    array['backup_health', 'backup_logins'], 'backup login: the only extra functions it may call are backup_health and backup_logins');
+  return next ok(not has_function_privilege('authenticated', 'private.backup_logins()', 'execute'), 'backup login: nobody signed in can read the sign-in rows');
+  return next ok(not has_function_privilege('authenticated', 'private.backup_health()', 'execute'), 'backup login: nobody signed in can read the health numbers');
+  return next is((select rolconnlimit from pg_roles where rolname = 'saakh_backup'), 3, 'backup login: at most 3 connections at once');
+  return next is((select array_agg(k order by k) from jsonb_object_keys(private.backup_health()) k),
+    array['accounts', 'active_locks', 'cleanup_active', 'cleanup_last_run', 'cleanup_ok_7d', 'cleanup_runs_7d',
+          'database_bytes', 'lathis', 'people', 'photo_bytes', 'photo_files'],
+    'backup health: sizes and counts only, no names');
 end $t$;
