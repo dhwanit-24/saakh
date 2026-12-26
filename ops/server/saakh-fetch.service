@@ -1,0 +1,17 @@
+[Unit]
+Description=Saakh: copy last night's locked backups from GitHub
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=saakh
+Group=saakh
+UMask=0027
+ExecStart=/usr/bin/python3 /srv/saakh/watchdog/fetch_backups.py
+TimeoutStartSec=30min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/srv/saakh/backups /srv/saakh/health /srv/saakh/logs

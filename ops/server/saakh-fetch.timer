@@ -1,0 +1,9 @@
+[Unit]
+Description=Saakh: copy the backups at 8:00, 10:00 and 13:00 (GitHub's nightly run can start hours late)
+
+[Timer]
+OnCalendar=*-*-* 08,10,13:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

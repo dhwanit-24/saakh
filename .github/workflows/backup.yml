@@ -153,8 +153,10 @@ jobs:
           DB_URL: ${{ secrets.BACKUP_DB_URL }}
         run: |
           set -euo pipefail
+          # Written to a side file first, so a failed query never leaves an empty file to upload
           "$PG/psql" "$DB_URL" -At -v ON_ERROR_STOP=1 -c "select private.backup_health()" \
-            | jq --argjson t "$TABLES" --argjson l "$LOGINS" '. + {tables_saved: $t, accounts_saved: $l}' > health/saakh-health.json
+            | jq -e --argjson t "$TABLES" --argjson l "$LOGINS" '. + {tables_saved: $t, accounts_saved: $l}' > health/part.json
+          mv health/part.json health/saakh-health.json
           jq -r '"\(.lathis) lathis, \(.people) people, \(.active_locks) active locks; database \(.database_bytes / 1048576 | floor) MB, photos \(.photo_bytes / 1048576 | floor) MB"' \
             health/saakh-health.json | tee -a "$GITHUB_STEP_SUMMARY"
 
