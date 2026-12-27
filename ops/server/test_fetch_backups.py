@@ -90,6 +90,7 @@ class TokenStaysWithGitHub(unittest.TestCase):
         def server(handler):
             s = http.server.HTTPServer(('127.0.0.1', 0), handler)
             threading.Thread(target=s.serve_forever, daemon=True).start()
+            self.addCleanup(s.server_close)
             self.addCleanup(s.shutdown)
             return s
 
@@ -185,6 +186,15 @@ class WholeRun(unittest.TestCase):
         self.assertEqual(fb.main(), 1)
         self.assertTrue((self.root / 'backups/daily/saakh-db-2020-01-01.tar.age').exists())
         self.assertIn('no GitHub token', json.loads((self.root / 'logs/last-fetch.json').read_text())['errors'][0])
+
+    def test_a_token_file_with_two_lines_is_refused_without_showing_it(self):
+        (self.root / 'secrets/github-token').write_text('OLD-TOKEN\nNEW-TOKEN\n')
+        asked = []
+        fb.artifacts = lambda token: asked.append(token) or []
+        self.assertEqual(fb.main(), 1)
+        self.assertEqual(asked, [])
+        for written in ('logs/last-fetch.json', 'logs/fetch.log'):
+            self.assertNotIn('TOKEN', (self.root / written).read_text())
 
 
 if __name__ == '__main__':

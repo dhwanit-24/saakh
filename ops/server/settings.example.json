@@ -1,0 +1,11 @@
+{
+ "discord": {
+  "alerts_channel": "ID of #saakh-alerts (right-click the channel, Copy Channel ID)",
+  "daily_channel": "ID of #saakh-daily",
+  "owner_user": "your own Discord user ID (right-click your name, Copy User ID)"
+ },
+ "live": {
+  "site": "https://saakh.dhwanitt.workers.dev",
+  "supabase": "https://vdfrxjgcapnyffpydylq.supabase.co"
+ }
+}

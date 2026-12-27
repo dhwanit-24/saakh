@@ -1,0 +1,9 @@
+[Unit]
+Description=Saakh: check the live site and database every 5 minutes (also keeps the free Supabase project awake)
+
+[Timer]
+OnCalendar=*:0/5
+Unit=saakh-watchdog@check.service
+
+[Install]
+WantedBy=timers.target

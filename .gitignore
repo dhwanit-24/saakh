@@ -74,3 +74,7 @@ node_modules/
 /supabase/README.md
 /supabase/.gitignore
 /supabase/.temp/
+
+# The home server's real Discord IDs stay on the server
+/ops/server/settings.json
+__pycache__/

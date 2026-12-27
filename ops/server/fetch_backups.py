@@ -94,6 +94,7 @@ def download_zip(artifact_id, token, dest):
     except urllib.error.HTTPError as e:
         if e.code not in (301, 302, 303, 307, 308):
             raise
+        e.close()
         # The link is signed and lasts a minute; it is opened without our token, which must not leave GitHub.
         body = urllib.request.urlopen(urllib.request.Request(e.headers['Location'],
                                                              headers={'User-Agent': 'saakh-home-server'}), timeout=600)
@@ -182,6 +183,10 @@ def run(errors):
     token = token_file.read_text().strip() if token_file.exists() else ''
     if not token:
         errors.append('no GitHub token yet: put it in secrets/github-token (see README.md)')
+        log(errors[-1])
+        return []
+    if len(token.split()) != 1:     # a second line would break the web header, and Python's error would show it
+        errors.append('secrets/github-token must hold only the token, on one line')
         log(errors[-1])
         return []
     try:

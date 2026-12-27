@@ -1,0 +1,2 @@
+# The home server's files run on Linux: keep them in Unix line endings on every checkout.
+ops/server/** text eol=lf
