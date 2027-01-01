@@ -154,7 +154,7 @@ class Watchdog(unittest.TestCase):
         self.checks(WED, 2, [25])
         self.assertEqual(self.sent, [])
         self.good_night(WED)
-        self.run_at('morning', at(WED, 8, 5))
+        self.run_at('morning', at(WED, 10, 5))
         self.assertIn('no internet here 02:00 to 02:25, so nothing was checked', self.daily()[0][0])
 
     def test_a_full_disk_alerts_once_and_says_when_fixed(self):
@@ -166,7 +166,7 @@ class Watchdog(unittest.TestCase):
         self.assertIn('5.0 GB free', self.alerts()[0])
         self.assertIn('room again', self.alerts()[1])
 
-    # ----- 8:05 -----
+    # ----- 10:05 -----
 
     def test_the_morning_summary_tells_the_night_and_goes_out_once(self):
         self.site = 'it answered 502'
@@ -174,8 +174,8 @@ class Watchdog(unittest.TestCase):
         self.site = None
         self.checks(TUE, 23, [20, 25, 30])
         self.good_night(WED)
-        self.run_at('morning', at(WED, 8, 5))
-        self.run_at('morning', at(WED, 8, 30))
+        self.run_at('morning', at(WED, 10, 5))
+        self.run_at('morning', at(WED, 10, 30))
         self.assertEqual(len(self.daily()), 1)
         text = self.daily()[0][0]
         for part in ('Wed 30 Dec', 'The live site failed 29 Dec 23:00 to 29 Dec 23:20', "last night's copy is here",
@@ -186,20 +186,27 @@ class Watchdog(unittest.TestCase):
         self.assertTrue(text.endswith('Tick ✅ on this message when done.'))
         self.assertEqual(len(self.alerts()), 2)                  # only the night's outage and its end
 
+    def test_the_summary_waits_for_the_10_oclock_download(self):
+        self.good_night(WED)
+        self.run_at('morning', at(WED, 9))          # e.g. a catch-up after a power cut
+        self.assertEqual(self.daily(), [])
+        self.run_at('morning', at(WED, 10, 5))
+        self.assertEqual(len(self.daily()), 1)
+
     def test_the_summary_says_when_a_restart_is_waiting(self):
         self.good_night(WED)
-        self.run_at('morning', at(WED, 8, 5))
+        self.run_at('morning', at(WED, 10, 5))
         self.assertNotIn('restart', self.daily()[0][0])
         self.restart = True
         self.good_night(THU)
-        self.run_at('morning', at(THU, 8, 5))
+        self.run_at('morning', at(THU, 10, 5))
         self.assertIn('A restart is waiting for security updates', self.daily()[1][0])
 
     def test_the_summary_says_what_is_failing_right_now(self):
         self.site = 'it answered 503'
         self.checks(WED, 2, [0, 5])
         self.good_night(WED)
-        self.run_at('morning', at(WED, 8, 5))
+        self.run_at('morning', at(WED, 10, 5))
         self.assertIn('The live site still failing since 02:00', self.daily()[0][0])
 
     def test_old_outages_leave_the_summary(self):
@@ -208,19 +215,19 @@ class Watchdog(unittest.TestCase):
         self.site = None
         self.checks(WED - dt.timedelta(days=2), 3, [10, 15, 20])
         self.good_night(WED)
-        self.run_at('morning', at(WED, 8, 5))
+        self.run_at('morning', at(WED, 10, 5))
         self.assertIn('no problems in the last 24 hours', self.daily()[0][0])
 
     def test_the_longest_day_still_fits_in_one_message(self):
         sunday = dt.date(2027, 1, 3)        # 1st Sunday of January: every list of tasks
-        self.downloads(at(sunday, 8), ['saakh-db-2027-01-03: ' + 'network dropped ' * 40])
+        self.downloads(at(sunday, 10), ['saakh-db-2027-01-03: ' + 'network dropped ' * 40])
         self.site = 'it answered 503'
         for hour in range(0, 8):             # a bad night: many short outages
             self.site = 'it answered 503'
             self.checks(sunday, hour, [0, 5])
             self.site = None
             self.checks(sunday, hour, [10, 15, 20])
-        self.run_at('morning', at(sunday, 8, 5))
+        self.run_at('morning', at(sunday, 10, 5))
         text = self.daily()[0][0]
         self.assertLessEqual(len(text), 2000)
         for tasks in (wd.DAILY, wd.WEEKLY, wd.MONTHLY, wd.QUARTERLY, wd.YEARLY):
@@ -239,7 +246,7 @@ class Watchdog(unittest.TestCase):
         self.downloads(at(WED, 13))
         self.health(WED, cleanup_active=False, cleanup_ok_7d=5, database_bytes=400 * MB, photo_bytes=200 * MB,
                     cleanup_last_run=at(WED - dt.timedelta(days=2), 3).isoformat())
-        self.run_at('morning', at(WED, 8, 5))
+        self.run_at('morning', at(WED, 10, 5))
         self.run_at('afternoon', at(WED, 14))
         self.assertEqual(len(self.alerts()), 1)
         for part in ('switched off', 'failed 2 of its last 7', 'has not run for over a day', '400 MB', '200 MB'):
@@ -251,12 +258,12 @@ class Watchdog(unittest.TestCase):
             self.backup(day)
             self.downloads(at(day, 13))
             self.health(day, cleanup_ok_7d=6)
-            self.run_at('morning', at(day, 8, 5))
+            self.run_at('morning', at(day, 10, 5))
         self.assertEqual(len(self.alerts()), 1)
 
     def test_a_healthy_night_sends_no_alert(self):
         self.good_night(WED)
-        self.run_at('morning', at(WED, 8, 5))
+        self.run_at('morning', at(WED, 10, 5))
         self.ticked = True
         self.run_at('afternoon', at(WED, 14))
         self.assertEqual(self.alerts(), [])
@@ -265,26 +272,26 @@ class Watchdog(unittest.TestCase):
     def test_a_failed_morning_message_is_retried_every_5_minutes(self):
         self.good_night(WED)
         self.discord_down = True
-        self.run_at('morning', at(WED, 8, 5))
-        self.checks(WED, 8, [10])
+        self.run_at('morning', at(WED, 10, 5))
+        self.checks(WED, 10, [10])
         self.discord_down = False
-        self.checks(WED, 8, [15, 20])
+        self.checks(WED, 10, [15, 20])
         self.assertEqual(len(self.daily()), 1)
 
     # ----- 14:00 -----
 
     def test_the_second_reminder_only_without_the_owners_tick(self):
         self.good_night(WED)
-        self.run_at('morning', at(WED, 8, 5))
+        self.run_at('morning', at(WED, 10, 5))
         self.run_at('afternoon', at(WED, 14))
         self.run_at('afternoon', at(WED, 14, 30))       # e.g. after a restart: never twice a day
         self.checks(WED, 14, [35, 40])
         reminders = self.daily()[1:]
         self.assertEqual(len(reminders), 1)
         self.assertIn('Second reminder', reminders[0][0])
-        self.assertEqual(reminders[0][1], self.state()['morning']['id'])     # a reply to the 8:05 message
+        self.assertEqual(reminders[0][1], self.state()['morning']['id'])     # a reply to the 10:05 message
         self.good_night(THU)
-        self.run_at('morning', at(THU, 8, 5))
+        self.run_at('morning', at(THU, 10, 5))
         self.ticked = True
         self.run_at('afternoon', at(THU, 14))
         self.assertEqual(len(self.daily()), 3)          # two mornings and one reminder
@@ -299,29 +306,30 @@ class Watchdog(unittest.TestCase):
     def test_a_missed_morning_message_goes_out_at_two(self):
         self.good_night(WED)
         self.discord_down = True
-        self.run_at('morning', at(WED, 8, 5))
+        self.run_at('morning', at(WED, 10, 5))
         self.discord_down = False
         self.run_at('afternoon', at(WED, 14))
         self.assertEqual(len(self.daily()), 1)
         self.assertIn('(sent late)', self.daily()[0][0])
 
     def test_catch_up_runs_after_a_power_cut_wait_for_their_hour(self):
-        # Off from Wed 13:55 to Thu 06:00: at boot systemd fires the missed 14:00 (and 8:05) runs.
+        # Off from Wed 13:55 to Thu 06:00: at boot systemd fires the missed 14:00 (and 10:05) runs.
         self.good_night(WED)
-        self.run_at('morning', at(WED, 8, 5))
+        self.run_at('morning', at(WED, 10, 5))
         self.run_at('afternoon', at(THU, 6))
         self.run_at('morning', at(THU, 6))
         self.assertEqual(len(self.daily()), 1)
-        self.assertEqual(self.alerts(), [])             # no false "backup missing" before the 8:00 download
+        self.assertEqual(self.alerts(), [])             # no false "backup missing" before the 10:00 download
         self.good_night(THU)
-        self.run_at('morning', at(THU, 8, 5))
+        self.run_at('morning', at(THU, 10, 5))
         self.run_at('afternoon', at(THU, 14))
         self.assertEqual(len(self.daily()), 3)          # Thursday's morning and its reminder still happen
 
     def test_a_missing_backup_alerts_at_two_once(self):
         self.downloads(at(WED, 13), ['saakh-db-2026-12-30: network dropped'])
-        self.run_at('morning', at(WED, 8, 5))
-        self.assertEqual(self.alerts(), [])             # at 8:05 GitHub may simply be late
+        self.run_at('morning', at(WED, 10, 5))
+        self.assertEqual(self.alerts(), [])             # at 10:05 GitHub may simply be late
+        self.assertIn('tries again at 13:00', self.daily()[0][0])
         self.run_at('afternoon', at(WED, 14))
         self.run_at('afternoon', at(WED, 14, 30))
         self.checks(WED, 14, [35])
@@ -347,7 +355,7 @@ class Watchdog(unittest.TestCase):
     def test_late_bad_numbers_alert_at_two(self):
         self.backup(WED)
         self.downloads(at(WED, 13))
-        self.run_at('morning', at(WED, 8, 5))           # GitHub was late: no numbers yet
+        self.run_at('morning', at(WED, 10, 5))           # GitHub was late: no numbers yet
         self.health(WED, database_bytes=400 * MB)
         self.run_at('afternoon', at(WED, 14))
         self.assertEqual(len(self.alerts()), 1)

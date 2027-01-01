@@ -5,7 +5,7 @@
              Supabase project from pausing), and this server has room. Two failures in a row post one alert in
              #saakh-alerts; "working again" follows after 15 minutes without a failure, so a flapping service is
              one alert. It also finishes any morning or afternoon work that Discord or the internet blocked.
-  morning    08:05, after the 8:00 backup download: the day's summary and tasks in #saakh-daily (tick ✅ when done),
+  morning    10:05, after the 10:00 backup download (GitHub's 3:47 run often starts hours late): the day's summary and tasks in #saakh-daily (tick ✅ when done),
              and an alert if last night's numbers need a look.
   afternoon  14:00: a second reminder if the morning message has no ✅ from the owner; alerts if last night's
              backup (or Sunday's photo copy) still isn't here.
@@ -33,7 +33,7 @@ except ImportError:     # Windows, where only the tests run
 ROOT = Path(os.environ.get('SAAKH_ROOT', '/srv/saakh'))
 MB, GB = 1024 ** 2, 1024 ** 3
 DATABASE_LIMIT, PHOTOS_LIMIT, DISK_LIMIT = 350 * MB, 150 * MB, 10 * GB     # from docs/maintenance.md
-MORNING, AFTERNOON = dt.time(8, 5), dt.time(14)
+MORNING, AFTERNOON = dt.time(10, 5), dt.time(14)
 PASSES_TO_CLEAR = 3     # 15 minutes without a failure before "working again"
 ONLINE_CHECK = 'https://www.gstatic.com/generate_204'       # is it Saakh, or this server's own internet?
 USER_AGENT = 'saakh-home-server watchdog'
@@ -284,7 +284,7 @@ def backup_line(t):
     if date == t.date():
         line = f"Backup: last night's copy is here ({path.stat().st_size / 1024:,.1f} KB, locked)."
     else:
-        again = ' (GitHub is often late; the server tries again at 10:00 and 13:00)' if t.hour < 13 else ''
+        again = ' (GitHub is often late; the server tries again at 13:00)' if t.hour < 13 else ''
         line = f"Backup: last night's copy isn't here yet{again}. Newest: {f'{date:%d %b}' if date else 'none'}."
     errors = last_fetch().get('errors')
     return line + (f' Last download problem: {errors[0][:150]}' if errors else '')
@@ -319,7 +319,7 @@ def tasks_for(day):
 
 def summary(state, t):
     return '\n'.join([
-        f'**Saakh, {t:%a %d %b}**' + (' (sent late)' if t.time() >= dt.time(9) else ''),
+        f'**Saakh, {t:%a %d %b}**' + (' (sent late)' if t.time() >= dt.time(11) else ''),
         status_line(state, t),
         backup_line(t),
         numbers_line(t.date()),
@@ -364,7 +364,7 @@ def health_alerts(state, s, t):
 
 def run_morning(state, s, t):
     if t.time() < MORNING:
-        return      # a catch-up for yesterday after a power cut: today's own 8:05 run is still to come
+        return      # a catch-up for yesterday after a power cut: today's own 10:05 run is still to come
     today = t.date().isoformat()
     state['morning_due'] = today
     if state.get('morning', {}).get('date') != today:
@@ -458,7 +458,7 @@ def main(args):
     sys.stdout.reconfigure(errors='backslashreplace')      # printing a message never fails on its emoji
     with open(ROOT / 'logs' / 'watchdog.lock', 'w') as lock:
         if fcntl:
-            fcntl.flock(lock, fcntl.LOCK_EX)    # one run at a time: 08:05 and a 5-minute check can meet
+            fcntl.flock(lock, fcntl.LOCK_EX)    # one run at a time: 10:05 and a 5-minute check can meet
         state = load_state()
         try:
             MODES[args[0]](state, settings(), now())

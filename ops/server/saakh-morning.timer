@@ -1,8 +1,8 @@
 [Unit]
-Description=Saakh: the morning summary at 8:05, after the 8:00 backup download (late after a power cut)
+Description=Saakh: the morning summary at 10:05, after the 10:00 backup download (late after a power cut)
 
 [Timer]
-OnCalendar=*-*-* 08:05:00
+OnCalendar=*-*-* 10:05:00
 Persistent=true
 Unit=saakh-watchdog@morning.service
 

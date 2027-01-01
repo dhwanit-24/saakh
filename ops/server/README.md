@@ -22,15 +22,15 @@ with your key (steps in `docs/backup-restore.md` on the PC).
   awake), and there's room on this server. Two failures in a row post one alert in `#saakh-alerts`, and one more
   message when it works again. When this server's own internet is down, nothing is counted.
 - **8:00, 10:00, 13:00:** last night's backup is copied from GitHub (it can start hours late).
-- **8:05:** the day's summary and tasks in `#saakh-daily`. Tick ✅ on it when done.
+- **10:05:** the day's summary and tasks in `#saakh-daily`. Tick ✅ on it when done.
 - **14:00:** a second reminder if there's no ✅ from you; an alert if last night's backup still isn't here.
-- After a power cut, a missed 8:05 or 14:00 run happens as soon as the server is back.
+- After a power cut, a missed 10:05 or 14:00 run happens as soon as the server is back.
 
 **No morning message means: look at this server.** It's the one thing the watchdog can't report itself.
 
-**Security updates install by themselves, but never restart the server.** When the 8:05 message says "A restart is
-waiting for security updates", run `sudo reboot` at a quiet time (not at 8:00 or 14:00). Everything starts again by
-itself; a missed 8:05 or 14:00 run happens right after.
+**Security updates install by themselves, but never restart the server.** When the 10:05 message says "A restart is
+waiting for security updates", run `sudo reboot` at a quiet time (not around 10:00 or 14:00). Everything starts again by
+itself; a missed 10:05 or 14:00 run happens right after.
 
 **Useful commands** (from your own login):
 - What happened: `tail -n 20 /srv/saakh/logs/watchdog.log` and `tail -n 20 /srv/saakh/logs/fetch.log`
